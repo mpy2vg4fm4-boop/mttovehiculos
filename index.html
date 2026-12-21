@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Garaje PWA" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%230f172a'/%3E%3Ctext x='96' y='118' font-size='84' text-anchor='middle' fill='%23ffffff'%3E%F0%9F%9A%97%3C/text%3E%3C/svg%3E" />
+  <title>Garaje & Pendientes</title>
+  <style>
+    :root {
+      --bg: #f2f2f7;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --accent: #007aff;
+      --ok: #16a34a;
+      --warn: #d97706;
+      --bad: #dc2626;
+      --border: #e5e7eb;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --card: #1c1c1e;
+        --text: #f9fafb;
+        --muted: #9ca3af;
+        --accent: #0a84ff;
+        --border: #2c2c2e;
+      }
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-top: calc(var(--safe-top) + 12px);
+      padding-bottom: calc(var(--safe-bottom) + 84px);
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      backdrop-filter: blur(16px);
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      padding: 10px 16px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    h1 { margin: 0; font-size: 1.35rem; font-weight: 700; }
+    main { max-width: 720px; margin: 0 auto; padding: 14px 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .muted { color: var(--muted); font-size: 0.88rem; }
+    .badge {
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+    .warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
+    .bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+    button, select, input {
+      font: inherit;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 9px 12px;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.ghost { background: transparent; cursor: pointer; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .grid-form { display: grid; gap: 10px; margin-top: 10px; }
+    .task-item { display: flex; align-items: center; gap: 10px; }
+    .done { text-decoration: line-through; color: var(--muted); }
+    .receipt-thumb {
+      margin-top: 10px;
+      max-width: 100%;
+      max-height: 180px;
+      border-radius: 10px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      display: block;
+    }
+    nav.tabbar {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      z-index: 20;
+      backdrop-filter: blur(18px);
+      background: color-mix(in srgb, var(--card) 88%, transparent);
+      border-top: 1px solid var(--border);
+      padding: 8px 12px calc(var(--safe-bottom) + 8px);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .tabbar button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 6px 4px;
+      cursor: pointer;
+    }
+    .tabbar button.active { color: var(--accent); }
+    .hidden { display: none; }
+    textarea {
+      width: 100%;
+      min-height: 110px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 0.8rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="viewTitle">Garaje</h1>
+    <button class="primary" id="primaryAction">+ Añadir</button>
+  </header>
+
+  <main>
+    <section id="view-garage"></section>
+    <section id="view-maintenance" class="hidden"></section>
+    <section id="view-tasks" class="hidden"></section>
+
+    <section class="card" id="backupCard">
+      <div class="row">
+        <strong>Respaldo JSON</strong>
+        <div class="actions" style="margin:0">
+          <button class="ghost" id="exportBtn">Exportar</button>
+          <button class="ghost" id="toggleImportBtn">Importar</button>
+        </div>
+      </div>
+      <div id="importBox" class="hidden" style="margin-top:10px">
+        <textarea id="jsonArea" placeholder="Pega aquí tu JSON exportado..."></textarea>
+        <div class="actions">
+          <button class="primary" id="importApplyBtn">Cargar JSON</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="modalDialog" style="border:none;border-radius:16px;padding:0;width:min(92vw,440px);background:var(--card);color:var(--text);">
+    <form method="dialog" id="modalForm" style="padding:16px;">
+      <h3 id="modalTitle" style="margin:0 0 10px;"></h3>
+      <div id="modalFields" class="grid-form"></div>
+      <div class="actions" style="justify-content:flex-end;margin-top:14px;">
+        <button type="button" class="ghost" id="modalCancel">Cancelar</button>
+        <button type="submit" class="primary">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="photoDialog" style="border:none;border-radius:16px;padding:12px;max-width:94vw;background:var(--card);color:var(--text);">
+    <img id="photoPreview" alt="Factura" style="max-width:100%;max-height:75vh;border-radius:10px;display:block;" />
+    <div class="actions" style="justify-content:flex-end;">
+      <button type="button" class="primary" id="photoClose">Cerrar</button>
+    </div>
+  </dialog>
+
+  <nav class="tabbar">
+    <button data-tab="garage" class="active">Garaje</button>
+    <button data-tab="maintenance">Mantenimientos</button>
+    <button data-tab="tasks">Pendientes</button>
+  </nav>
+
+  <script>
+    const STORAGE_KEY = "garage_pwa_data_v1";
+    const DB_NAME = "garage_pwa_media_db";
+    const DB_STORE = "receipts";
+
+    let currentTab = "garage";
+    let filterVehicleId = "all";
+    let receiptMap = new Map();
+
+    const defaultData = () => ({
+      vehicles: [
+        { id: "veh-1", name: "Coche Principal", plate: "1234-ABC", odometerKm: 84500, itvDueDate: "2027-06-15" },
+        { id: "veh-2", name: "Moto Urbana", plate: "5678-XYZ", odometerKm: 19200, itvDueDate: "2027-01-12" }
+      ],
+      maintenances: [
+        { id: "mnt-1", vehicleId: "veh-1", type: "Aceite y filtro", date: "2026-10-10", odometerKm: 80000, nextDueKm: 95000, costEur: 125 }
+      ],
+      tasks: [
+        { id: "tsk-1", vehicleId: "veh-1", title: "Revisar presión de neumáticos", done: false },
+        { id: "tsk-2", vehicleId: "", title: "Pedir cita ITV moto", done: false }
+      ]
+    });
+
+    let state = loadState();
+
+    function openMediaDb() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(DB_STORE)) {
+            db.createObjectStore(DB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveReceiptBlob(id, blob) {
+      const db = await openMediaDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, "readwrite");
+        tx.objectStore(DB_STORE).put(blob, id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function loadAllReceipts() {
+      const db = await openMediaDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, "readonly");
+        const store = tx.objectStore(DB_STORE);
+        const keysReq = store.getAllKeys();
+        const valsReq = store.getAll();
+        tx.oncomplete = () => {
+          const map = new Map();
+          keysReq.result.forEach((k, i) => {
+            map.set(k, URL.createObjectURL(valsReq.result[i]));
+          });
+          resolve(map);
+        };
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function compressImage(file, maxSide = 1280, quality = 0.72) {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+      const w = Math.round(bitmap.width * scale);
+      const h = Math.round(bitmap.height * scale);
+
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bitmap, 0, 0, w, h);
+
+      return new Promise((resolve) => {
+        canvas.toBlob((blob) => resolve(blob), "image/jpeg", quality);
+      });
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : defaultData();
+      } catch {
+        return defaultData();
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function getVehicle(id) {
+      return state.vehicles.find(v => v.id === id);
+    }
+
+    function getStatus(v) {
+      const now = new Date();
+      const itv = new Date(v.itvDueDate + "T00:00:00");
+      const days = Math.ceil((itv - now) / 86400000);
+      if (days < 0) return { label: "ITV vencida", cls: "bad" };
+      if (days <= 30) return { label: `ITV en ${days}d`, cls: "warn" };
+
+      const nextKms = state.maintenances
+        .filter(m => m.vehicleId === v.id && m.nextDueKm)
+        .map(m => Number(m.nextDueKm));
+      if (nextKms.length) {
+        const minKm = Math.min(...nextKms);
+        const rem = minKm - Number(v.odometerKm);
+        if (rem <= 0) return { label: "Revisión vencida", cls: "bad" };
+        if (rem <= 1500) return { label: `Revisión en ${rem} km`, cls: "warn" };
+      }
+      return { label: "Al día", cls: "ok" };
+    }
+
+    function render() {
+      saveState();
+      const titles = { garage: "Garaje", maintenance: "Mantenimientos", tasks: "Pendientes" };
+      document.getElementById("viewTitle").textContent = titles[currentTab];
+
+      document.querySelectorAll("nav.tabbar button").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === currentTab);
+      });
+
+      document.getElementById("view-garage").classList.toggle("hidden", currentTab !== "garage");
+      document.getElementById("view-maintenance").classList.toggle("hidden", currentTab !== "maintenance");
+      document.getElementById("view-tasks").classList.toggle("hidden", currentTab !== "tasks");
+
+      renderGarage();
+      renderMaintenance();
+      renderTasks();
+    }
+
+    function renderGarage() {
+      const el = document.getElementById("view-garage");
+      el.innerHTML = state.vehicles.map(v => {
+        const st = getStatus(v);
+        return `
+          <div class="card">
+            <div class="row">
+              <div>
+                <strong>${escapeHtml(v.name)}</strong>
+                <div class="muted">${escapeHtml(v.plate)} · ${Number(v.odometerKm).toLocaleString("es-ES")} km · ITV ${v.itvDueDate}</div>
+              </div>
+              <span class="badge ${st.cls}">${st.label}</span>
+            </div>
+            <div class="actions">
+              <button onclick="openKmModal('${v.id}')">Actualizar KM</button>
+              <button class="ghost" onclick="filterAndGo('${v.id}')">Ver historial</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderMaintenance() {
+      const el = document.getElementById("view-maintenance");
+      const options = `<option value="all">Todos los vehículos</option>` +
+        state.vehicles.map(v => `<option value="${v.id}" ${filterVehicleId === v.id ? "selected" : ""}>${escapeHtml(v.name)}</option>`).join("");
+
+      const list = filterVehicleId === "all"
+        ? state.maintenances
+        : state.maintenances.filter(m => m.vehicleId === filterVehicleId);
+
+      el.innerHTML = `
+        <div class="card">
+          <select id="filterVehicle" onchange="filterVehicleId = this.value; renderMaintenance();">${options}</select>
+        </div>
+        ${list.length ? list.map(m => {
+          const v = getVehicle(m.vehicleId);
+          const photoUrl = m.receiptId ? receiptMap.get(m.receiptId) : null;
+          return `
+            <div class="card">
+              <div class="row">
+                <strong>${escapeHtml(m.type)}</strong>
+                <strong>${Number(m.costEur || 0).toFixed(2)} €</strong>
+              </div>
+              <div class="muted">${v ? escapeHtml(v.name) : "Vehículo"} · ${Number(m.odometerKm).toLocaleString("es-ES")} km · ${m.date}</div>
+              ${m.nextDueKm ? `<div class="muted">Próximo aviso: ${Number(m.nextDueKm).toLocaleString("es-ES")} km</div>` : ""}
+              ${photoUrl ? `<img class="receipt-thumb" src="${photoUrl}" alt="Factura de ${escapeHtml(m.type)}" onclick="openPhoto('${photoUrl}')" />` : ""}
+            </div>
+          `;
+        }).join("") : `<div class="card muted">No hay mantenimientos registrados.</div>`}
+      `;
+    }
+
+    function renderTasks() {
+      const el = document.getElementById("view-tasks");
+      el.innerHTML = state.tasks.length ? state.tasks.map(t => {
+        const v = getVehicle(t.vehicleId);
+        return `
+          <div class="card task-item">
+            <input type="checkbox" ${t.done ? "checked" : ""} onchange="toggleTask('${t.id}')" style="width:20px;height:20px;" />
+            <div style="flex:1">
+              <div class="${t.done ? "done" : ""}">${escapeHtml(t.title)}</div>
+              ${v ? `<div class="muted">${escapeHtml(v.name)}</div>` : `<div class="muted">General</div>`}
+            </div>
+            <button class="ghost" onclick="deleteTask('${t.id}')">✕</button>
+          </div>
+        `;
+      }).join("") : `<div class="card muted">Sin pendientes.</div>`;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    window.openPhoto = (url) => {
+      document.getElementById("photoPreview").src = url;
+      document.getElementById("photoDialog").showModal();
+    };
+    document.getElementById("photoClose").onclick = () => document.getElementById("photoDialog").close();
+
+    window.filterAndGo = (id) => {
+      filterVehicleId = id;
+      currentTab = "maintenance";
+      render();
+    };
+
+    window.toggleTask = (id) => {
+      const t = state.tasks.find(x => x.id === id);
+      if (t) { t.done = !t.done; render(); }
+    };
+
+    window.deleteTask = (id) => {
+      state.tasks = state.tasks.filter(x => x.id !== id);
+      render();
+    };
+
+    const dialog = document.getElementById("modalDialog");
+    const modalFields = document.getElementById("modalFields");
+    let modalSubmitHandler = null;
+
+    function openModal(title, fieldsHtml, onSubmit) {
+      document.getElementById("modalTitle").textContent = title;
+      modalFields.innerHTML = fieldsHtml;
+      modalSubmitHandler = onSubmit;
+      dialog.showModal();
+    }
+
+    document.getElementById("modalCancel").onclick = () => dialog.close();
+    document.getElementById("modalForm").onsubmit = async (e) => {
+      e.preventDefault();
+      if (modalSubmitHandler) await modalSubmitHandler(new FormData(e.target));
+      dialog.close();
+    };
+
+    window.openKmModal = (vehicleId) => {
+      const v = getVehicle(vehicleId);
+      if (!v) return;
+      openModal(`KM · ${v.name}`, `<input type="number" name="km" value="${v.odometerKm}" min="${v.odometerKm}" required />`, (fd) => {
+        v.odometerKm = Number(fd.get("km")) || v.odometerKm;
+        render();
+      });
+    };
+
+    document.getElementById("primaryAction").onclick = () => {
+      const vehOptions = state.vehicles.map(v => `<option value="${v.id}">${escapeHtml(v.name)}</option>`).join("");
+      if (currentTab === "garage") {
+        openModal("Nuevo vehículo", `
+          <input name="name" placeholder="Nombre (ej. Furgoneta)" required />
+          <input name="plate" placeholder="Matrícula" required />
+          <input type="number" name="km" placeholder="Kilómetros actuales" required />
+          <input type="date" name="itv" value="2027-12-31" required />
+        `, (fd) => {
+          state.vehicles.push({
+            id: "veh-" + Date.now(),
+            name: fd.get("name"),
+            plate: fd.get("plate"),
+            odometerKm: Number(fd.get("km")) || 0,
+            itvDueDate: fd.get("itv")
+          });
+          render();
+        });
+      } else if (currentTab === "maintenance") {
+        openModal("Nuevo mantenimiento", `
+          <select name="vehicleId">${vehOptions}</select>
+          <input name="type" placeholder="Tipo (ej. Aceite, Frenos, ITV)" required />
+          <input type="number" name="km" placeholder="Kilómetros" required />
+          <input type="number" name="nextKm" placeholder="Próximo aviso (km, opcional)" />
+          <input type="number" step="0.01" name="cost" placeholder="Coste (€)" />
+          <label class="muted">Foto o factura (opcional)</label>
+          <input type="file" name="receipt" accept="image/*" capture="environment" />
+        `, async (fd) => {
+          const vid = fd.get("vehicleId");
+          const km = Number(fd.get("km")) || 0;
+          const mntId = "mnt-" + Date.now();
+          let receiptId = null;
+
+          const file = fd.get("receipt");
+          if (file && file.size > 0) {
+            const compressed = await compressImage(file);
+            receiptId = "rcp-" + mntId;
+            await saveReceiptBlob(receiptId, compressed);
+            receiptMap.set(receiptId, URL.createObjectURL(compressed));
+          }
+
+          state.maintenances.unshift({
+            id: mntId,
+            vehicleId: vid,
+            type: fd.get("type"),
+            date: new Date().toISOString().slice(0, 10),
+            odometerKm: km,
+            nextDueKm: fd.get("nextKm") ? Number(fd.get("nextKm")) : null,
+            costEur: Number(fd.get("cost")) || 0,
+            receiptId
+          });
+          const v = getVehicle(vid);
+          if (v && km > v.odometerKm) v.odometerKm = km;
+          render();
+        });
+      } else {
+        openModal("Nuevo pendiente", `
+          <input name="title" placeholder="Tarea (ej. Pedir cita taller)" required />
+          <select name="vehicleId"><option value="">General</option>${vehOptions}</select>
+        `, (fd) => {
+          state.tasks.unshift({
+            id: "tsk-" + Date.now(),
+            vehicleId: fd.get("vehicleId"),
+            title: fd.get("title"),
+            done: false
+          });
+          render();
+        });
+      }
+    };
+
+    document.querySelectorAll("nav.tabbar button").forEach(btn => {
+      btn.onclick = () => { currentTab = btn.dataset.tab; render(); };
+    });
+
+    document.getElementById("exportBtn").onclick = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "garaje-respaldo.json";
+      a.click();
+    };
+
+    document.getElementById("toggleImportBtn").onclick = () => {
+      document.getElementById("importBox").classList.toggle("hidden");
+    };
+
+    document.getElementById("importApplyBtn").onclick = () => {
+      try {
+        const parsed = JSON.parse(document.getElementById("jsonArea").value);
+        if (!Array.isArray(parsed.vehicles)) throw new Error("Formato inválido");
+        state = {
+          vehicles: parsed.vehicles,
+          maintenances: parsed.maintenances || [],
+          tasks: parsed.tasks || []
+        };
+        document.getElementById("importBox").classList.add("hidden");
+        render();
+      } catch {
+        alert("JSON no válido.");
+      }
+    };
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+
+    loadAllReceipts()
+      .then((map) => { receiptMap = map; })
+      .catch(() => {})
+      .finally(() => render());
+  </script>
+</body>
+</html>
