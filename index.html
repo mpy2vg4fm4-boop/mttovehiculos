@@ -92,6 +92,12 @@
       cursor: pointer;
     }
     button.ghost { background: transparent; cursor: pointer; }
+    button.danger {
+      background: transparent;
+      color: var(--bad);
+      border-color: color-mix(in srgb, var(--bad) 35%, transparent);
+      cursor: pointer;
+    }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
     .grid-form { display: grid; gap: 10px; margin-top: 10px; }
     .task-item { display: flex; align-items: center; gap: 10px; }
@@ -243,6 +249,17 @@
       });
     }
 
+    async function deleteReceiptBlob(id) {
+      if (!id) return;
+      const db = await openMediaDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, "readwrite");
+        tx.objectStore(DB_STORE).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
     async function loadAllReceipts() {
       const db = await openMediaDb();
       return new Promise((resolve, reject) => {
@@ -334,6 +351,11 @@
 
     function renderGarage() {
       const el = document.getElementById("view-garage");
+      if (!state.vehicles.length) {
+        el.innerHTML = `<div class="card muted">No hay vehículos en el garaje. Pulsa <strong>+ Añadir</strong> para registrar uno.</div>`;
+        return;
+      }
+
       el.innerHTML = state.vehicles.map(v => {
         const st = getStatus(v);
         return `
@@ -348,6 +370,7 @@
             <div class="actions">
               <button onclick="openKmModal('${v.id}')">Actualizar KM</button>
               <button class="ghost" onclick="filterAndGo('${v.id}')">Ver historial</button>
+              <button class="danger" onclick="deleteVehicle('${v.id}')">Eliminar</button>
             </div>
           </div>
         `;
@@ -405,6 +428,39 @@
     function escapeHtml(str) {
       return String(str).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
     }
+
+    window.deleteVehicle = async (vehicleId) => {
+      const vehicle = getVehicle(vehicleId);
+      if (!vehicle) return;
+
+      const relatedMaintenances = state.maintenances.filter(m => m.vehicleId === vehicleId);
+      const relatedTasks = state.tasks.filter(t => t.vehicleId === vehicleId);
+
+      const ok = confirm(
+        `¿Eliminar "${vehicle.name}" (${vehicle.plate})?\n` +
+        `Se borrarán también ${relatedMaintenances.length} mantenimiento(s) y ${relatedTasks.length} pendiente(s) asociados.`
+      );
+      if (!ok) return;
+
+      for (const m of relatedMaintenances) {
+        if (m.receiptId) {
+          const url = receiptMap.get(m.receiptId);
+          if (url) URL.revokeObjectURL(url);
+          receiptMap.delete(m.receiptId);
+          await deleteReceiptBlob(m.receiptId).catch(() => {});
+        }
+      }
+
+      state.vehicles = state.vehicles.filter(v => v.id !== vehicleId);
+      state.maintenances = state.maintenances.filter(m => m.vehicleId !== vehicleId);
+      state.tasks = state.tasks.filter(t => t.vehicleId !== vehicleId);
+
+      if (filterVehicleId === vehicleId) {
+        filterVehicleId = "all";
+      }
+
+      render();
+    };
 
     window.openPhoto = (url) => {
       document.getElementById("photoPreview").src = url;
@@ -474,6 +530,10 @@
           render();
         });
       } else if (currentTab === "maintenance") {
+        if (!state.vehicles.length) {
+          alert("Primero añade un vehículo en Garaje.");
+          return;
+        }
         openModal("Nuevo mantenimiento", `
           <select name="vehicleId">${vehOptions}</select>
           <input name="type" placeholder="Tipo (ej. Aceite, Frenos, ITV)" required />
