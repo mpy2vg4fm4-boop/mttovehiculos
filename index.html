@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#0f172a" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%230f172a'/%3E%3Ctext x='96' y='118' font-size='84' text-anchor='middle' fill='%23ffffff'%3E%F0%9F%9A%97%3C/text%3E%3C/svg%3E" />
-  <title>Garaje & Pendientes</title>
+  <title>Garaje</title>
   <style>
     :root {
       --bg: #f2f2f7;
@@ -41,21 +41,30 @@
       background: var(--bg);
       color: var(--text);
       padding-top: calc(var(--safe-top) + 12px);
-      padding-bottom: calc(var(--safe-bottom) + 84px);
+      padding-bottom: calc(var(--safe-bottom) + 28px);
     }
     header {
       position: sticky;
       top: 0;
       z-index: 10;
       backdrop-filter: blur(16px);
-      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      background: color-mix(in srgb, var(--bg) 84%, transparent);
       padding: 10px 16px 12px;
       border-bottom: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
     }
-    h1 { margin: 0; font-size: 1.35rem; font-weight: 700; }
+    .header-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     main { max-width: 720px; margin: 0 auto; padding: 14px 16px; }
     .card {
       background: var(--card);
@@ -90,6 +99,7 @@
       border-color: var(--accent);
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
     }
     button.ghost { background: transparent; cursor: pointer; }
     button.danger {
@@ -112,28 +122,28 @@
       cursor: pointer;
       display: block;
     }
-    nav.tabbar {
-      position: fixed;
-      left: 0; right: 0; bottom: 0;
-      z-index: 20;
-      backdrop-filter: blur(18px);
-      background: color-mix(in srgb, var(--card) 88%, transparent);
-      border-top: 1px solid var(--border);
-      padding: 8px 12px calc(var(--safe-bottom) + 8px);
+    .segmented {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
+      grid-template-columns: 1fr 1fr;
+      background: color-mix(in srgb, var(--text) 8%, transparent);
+      padding: 3px;
+      border-radius: 12px;
+      margin-bottom: 12px;
     }
-    .tabbar button {
+    .segmented button {
       border: none;
       background: transparent;
       color: var(--muted);
-      font-size: 0.8rem;
       font-weight: 600;
-      padding: 6px 4px;
+      padding: 8px 10px;
+      border-radius: 9px;
       cursor: pointer;
     }
-    .tabbar button.active { color: var(--accent); }
+    .segmented button.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+    }
     .hidden { display: none; }
     textarea {
       width: 100%;
@@ -150,14 +160,25 @@
 </head>
 <body>
   <header>
-    <h1 id="viewTitle">Garaje</h1>
-    <button class="primary" id="primaryAction">+ Añadir</button>
+    <div class="header-left">
+      <button class="ghost hidden" id="backBtn" aria-label="Volver">← Garaje</button>
+      <h1 id="viewTitle">Garaje</h1>
+    </div>
+    <button class="primary" id="primaryAction">+ Vehículo</button>
   </header>
 
   <main>
     <section id="view-garage"></section>
-    <section id="view-maintenance" class="hidden"></section>
-    <section id="view-tasks" class="hidden"></section>
+
+    <section id="view-vehicle" class="hidden">
+      <div class="card" id="vehicleSummary"></div>
+      <div class="segmented" role="tablist">
+        <button id="segMaintenance" class="active" type="button">Mantenimientos</button>
+        <button id="segTasks" type="button">Pendientes</button>
+      </div>
+      <div id="vehicleMaintenanceList"></div>
+      <div id="vehicleTasksList" class="hidden"></div>
+    </section>
 
     <section class="card" id="backupCard">
       <div class="row">
@@ -194,19 +215,13 @@
     </div>
   </dialog>
 
-  <nav class="tabbar">
-    <button data-tab="garage" class="active">Garaje</button>
-    <button data-tab="maintenance">Mantenimientos</button>
-    <button data-tab="tasks">Pendientes</button>
-  </nav>
-
   <script>
     const STORAGE_KEY = "garage_pwa_data_v1";
     const DB_NAME = "garage_pwa_media_db";
     const DB_STORE = "receipts";
 
-    let currentTab = "garage";
-    let filterVehicleId = "all";
+    let selectedVehicleId = null;
+    let vehicleTab = "maintenance"; // "maintenance" | "tasks"
     let receiptMap = new Map();
 
     const defaultData = () => ({
@@ -219,7 +234,7 @@
       ],
       tasks: [
         { id: "tsk-1", vehicleId: "veh-1", title: "Revisar presión de neumáticos", done: false },
-        { id: "tsk-2", vehicleId: "", title: "Pedir cita ITV moto", done: false }
+        { id: "tsk-2", vehicleId: "veh-2", title: "Pedir cita ITV moto", done: false }
       ]
     });
 
@@ -333,43 +348,52 @@
 
     function render() {
       saveState();
-      const titles = { garage: "Garaje", maintenance: "Mantenimientos", tasks: "Pendientes" };
-      document.getElementById("viewTitle").textContent = titles[currentTab];
+      const vehicle = selectedVehicleId ? getVehicle(selectedVehicleId) : null;
+      if (selectedVehicleId && !vehicle) {
+        selectedVehicleId = null;
+      }
 
-      document.querySelectorAll("nav.tabbar button").forEach(btn => {
-        btn.classList.toggle("active", btn.dataset.tab === currentTab);
-      });
+      const inVehicle = Boolean(selectedVehicleId && vehicle);
+      document.getElementById("backBtn").classList.toggle("hidden", !inVehicle);
+      document.getElementById("view-garage").classList.toggle("hidden", inVehicle);
+      document.getElementById("view-vehicle").classList.toggle("hidden", !inVehicle);
 
-      document.getElementById("view-garage").classList.toggle("hidden", currentTab !== "garage");
-      document.getElementById("view-maintenance").classList.toggle("hidden", currentTab !== "maintenance");
-      document.getElementById("view-tasks").classList.toggle("hidden", currentTab !== "tasks");
-
-      renderGarage();
-      renderMaintenance();
-      renderTasks();
+      const primaryBtn = document.getElementById("primaryAction");
+      if (inVehicle) {
+        document.getElementById("viewTitle").textContent = vehicle.name;
+        primaryBtn.textContent = vehicleTab === "maintenance" ? "+ Mantenimiento" : "+ Pendiente";
+        renderVehicleDetail(vehicle);
+      } else {
+        document.getElementById("viewTitle").textContent = "Garaje";
+        primaryBtn.textContent = "+ Vehículo";
+        renderGarage();
+      }
     }
 
     function renderGarage() {
       const el = document.getElementById("view-garage");
       if (!state.vehicles.length) {
-        el.innerHTML = `<div class="card muted">No hay vehículos en el garaje. Pulsa <strong>+ Añadir</strong> para registrar uno.</div>`;
+        el.innerHTML = `<div class="card muted">No hay vehículos en el garaje. Pulsa <strong>+ Vehículo</strong> para registrar uno.</div>`;
         return;
       }
 
       el.innerHTML = state.vehicles.map(v => {
         const st = getStatus(v);
+        const mCount = state.maintenances.filter(m => m.vehicleId === v.id).length;
+        const tCount = state.tasks.filter(t => t.vehicleId === v.id && !t.done).length;
         return `
           <div class="card">
             <div class="row">
               <div>
                 <strong>${escapeHtml(v.name)}</strong>
                 <div class="muted">${escapeHtml(v.plate)} · ${Number(v.odometerKm).toLocaleString("es-ES")} km · ITV ${v.itvDueDate}</div>
+                <div class="muted">${mCount} mantenimiento(s) · ${tCount} pendiente(s)</div>
               </div>
               <span class="badge ${st.cls}">${st.label}</span>
             </div>
             <div class="actions">
+              <button class="primary" onclick="openVehicle('${v.id}')">Abrir ficha</button>
               <button onclick="openKmModal('${v.id}')">Actualizar KM</button>
-              <button class="ghost" onclick="filterAndGo('${v.id}')">Ver historial</button>
               <button class="danger" onclick="deleteVehicle('${v.id}')">Eliminar</button>
             </div>
           </div>
@@ -377,57 +401,101 @@
       }).join("");
     }
 
-    function renderMaintenance() {
-      const el = document.getElementById("view-maintenance");
-      const options = `<option value="all">Todos los vehículos</option>` +
-        state.vehicles.map(v => `<option value="${v.id}" ${filterVehicleId === v.id ? "selected" : ""}>${escapeHtml(v.name)}</option>`).join("");
-
-      const list = filterVehicleId === "all"
-        ? state.maintenances
-        : state.maintenances.filter(m => m.vehicleId === filterVehicleId);
-
-      el.innerHTML = `
-        <div class="card">
-          <select id="filterVehicle" onchange="filterVehicleId = this.value; renderMaintenance();">${options}</select>
+    function renderVehicleDetail(v) {
+      const st = getStatus(v);
+      document.getElementById("vehicleSummary").innerHTML = `
+        <div class="row">
+          <div>
+            <strong>${escapeHtml(v.plate)}</strong>
+            <div class="muted">${Number(v.odometerKm).toLocaleString("es-ES")} km · ITV ${v.itvDueDate}</div>
+          </div>
+          <span class="badge ${st.cls}">${st.label}</span>
         </div>
-        ${list.length ? list.map(m => {
-          const v = getVehicle(m.vehicleId);
-          const photoUrl = m.receiptId ? receiptMap.get(m.receiptId) : null;
-          return `
-            <div class="card">
-              <div class="row">
-                <strong>${escapeHtml(m.type)}</strong>
-                <strong>${Number(m.costEur || 0).toFixed(2)} €</strong>
-              </div>
-              <div class="muted">${v ? escapeHtml(v.name) : "Vehículo"} · ${Number(m.odometerKm).toLocaleString("es-ES")} km · ${m.date}</div>
-              ${m.nextDueKm ? `<div class="muted">Próximo aviso: ${Number(m.nextDueKm).toLocaleString("es-ES")} km</div>` : ""}
-              ${photoUrl ? `<img class="receipt-thumb" src="${photoUrl}" alt="Factura de ${escapeHtml(m.type)}" onclick="openPhoto('${photoUrl}')" />` : ""}
-            </div>
-          `;
-        }).join("") : `<div class="card muted">No hay mantenimientos registrados.</div>`}
+        <div class="actions">
+          <button onclick="openKmModal('${v.id}')">Actualizar KM</button>
+        </div>
       `;
-    }
 
-    function renderTasks() {
-      const el = document.getElementById("view-tasks");
-      el.innerHTML = state.tasks.length ? state.tasks.map(t => {
-        const v = getVehicle(t.vehicleId);
+      const segM = document.getElementById("segMaintenance");
+      const segT = document.getElementById("segTasks");
+      const listM = document.getElementById("vehicleMaintenanceList");
+      const listT = document.getElementById("vehicleTasksList");
+
+      segM.classList.toggle("active", vehicleTab === "maintenance");
+      segT.classList.toggle("active", vehicleTab === "tasks");
+      listM.classList.toggle("hidden", vehicleTab !== "maintenance");
+      listT.classList.toggle("hidden", vehicleTab !== "tasks");
+
+      const records = state.maintenances.filter(m => m.vehicleId === v.id);
+      listM.innerHTML = records.length ? records.map(m => {
+        const photoUrl = m.receiptId ? receiptMap.get(m.receiptId) : null;
         return `
-          <div class="card task-item">
-            <input type="checkbox" ${t.done ? "checked" : ""} onchange="toggleTask('${t.id}')" style="width:20px;height:20px;" />
-            <div style="flex:1">
-              <div class="${t.done ? "done" : ""}">${escapeHtml(t.title)}</div>
-              ${v ? `<div class="muted">${escapeHtml(v.name)}</div>` : `<div class="muted">General</div>`}
+          <div class="card">
+            <div class="row">
+              <strong>${escapeHtml(m.type)}</strong>
+              <strong>${Number(m.costEur || 0).toFixed(2)} €</strong>
             </div>
-            <button class="ghost" onclick="deleteTask('${t.id}')">✕</button>
+            <div class="muted">${Number(m.odometerKm).toLocaleString("es-ES")} km · ${m.date}</div>
+            ${m.nextDueKm ? `<div class="muted">Próximo aviso: ${Number(m.nextDueKm).toLocaleString("es-ES")} km</div>` : ""}
+            ${photoUrl ? `<img class="receipt-thumb" src="${photoUrl}" alt="Factura de ${escapeHtml(m.type)}" onclick="openPhoto('${photoUrl}')" />` : ""}
+            <div class="actions">
+              <button class="danger" onclick="deleteMaintenance('${m.id}')">Borrar</button>
+            </div>
           </div>
         `;
-      }).join("") : `<div class="card muted">Sin pendientes.</div>`;
+      }).join("") : `<div class="card muted">No hay mantenimientos registrados para este vehículo.</div>`;
+
+      const tasks = state.tasks.filter(t => t.vehicleId === v.id);
+      listT.innerHTML = tasks.length ? tasks.map(t => `
+        <div class="card task-item">
+          <input type="checkbox" ${t.done ? "checked" : ""} onchange="toggleTask('${t.id}')" style="width:20px;height:20px;" />
+          <div style="flex:1">
+            <div class="${t.done ? "done" : ""}">${escapeHtml(t.title)}</div>
+          </div>
+          <button class="ghost" onclick="deleteTask('${t.id}')">✕</button>
+        </div>
+      `).join("") : `<div class="card muted">No hay pendientes para este vehículo.</div>`;
     }
 
     function escapeHtml(str) {
       return String(str).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
     }
+
+    window.openVehicle = (vehicleId) => {
+      selectedVehicleId = vehicleId;
+      vehicleTab = "maintenance";
+      render();
+    };
+
+    document.getElementById("backBtn").onclick = () => {
+      selectedVehicleId = null;
+      render();
+    };
+
+    document.getElementById("segMaintenance").onclick = () => {
+      vehicleTab = "maintenance";
+      render();
+    };
+
+    document.getElementById("segTasks").onclick = () => {
+      vehicleTab = "tasks";
+      render();
+    };
+
+    window.deleteMaintenance = async (maintenanceId) => {
+      const m = state.maintenances.find(x => x.id === maintenanceId);
+      if (!m) return;
+      if (!confirm(`¿Eliminar el mantenimiento "${m.type}"?`)) return;
+
+      if (m.receiptId) {
+        const url = receiptMap.get(m.receiptId);
+        if (url) URL.revokeObjectURL(url);
+        receiptMap.delete(m.receiptId);
+        await deleteReceiptBlob(m.receiptId).catch(() => {});
+      }
+      state.maintenances = state.maintenances.filter(x => x.id !== maintenanceId);
+      render();
+    };
 
     window.deleteVehicle = async (vehicleId) => {
       const vehicle = getVehicle(vehicleId);
@@ -455,10 +523,7 @@
       state.maintenances = state.maintenances.filter(m => m.vehicleId !== vehicleId);
       state.tasks = state.tasks.filter(t => t.vehicleId !== vehicleId);
 
-      if (filterVehicleId === vehicleId) {
-        filterVehicleId = "all";
-      }
-
+      if (selectedVehicleId === vehicleId) selectedVehicleId = null;
       render();
     };
 
@@ -467,12 +532,6 @@
       document.getElementById("photoDialog").showModal();
     };
     document.getElementById("photoClose").onclick = () => document.getElementById("photoDialog").close();
-
-    window.filterAndGo = (id) => {
-      filterVehicleId = id;
-      currentTab = "maintenance";
-      render();
-    };
 
     window.toggleTask = (id) => {
       const t = state.tasks.find(x => x.id === id);
@@ -512,8 +571,7 @@
     };
 
     document.getElementById("primaryAction").onclick = () => {
-      const vehOptions = state.vehicles.map(v => `<option value="${v.id}">${escapeHtml(v.name)}</option>`).join("");
-      if (currentTab === "garage") {
+      if (!selectedVehicleId) {
         openModal("Nuevo vehículo", `
           <input name="name" placeholder="Nombre (ej. Furgoneta)" required />
           <input name="plate" placeholder="Matrícula" required />
@@ -529,21 +587,21 @@
           });
           render();
         });
-      } else if (currentTab === "maintenance") {
-        if (!state.vehicles.length) {
-          alert("Primero añade un vehículo en Garaje.");
-          return;
-        }
-        openModal("Nuevo mantenimiento", `
-          <select name="vehicleId">${vehOptions}</select>
+        return;
+      }
+
+      const v = getVehicle(selectedVehicleId);
+      if (!v) return;
+
+      if (vehicleTab === "maintenance") {
+        openModal(`Mantenimiento · ${v.name}`, `
           <input name="type" placeholder="Tipo (ej. Aceite, Frenos, ITV)" required />
-          <input type="number" name="km" placeholder="Kilómetros" required />
+          <input type="number" name="km" value="${v.odometerKm}" placeholder="Kilómetros" required />
           <input type="number" name="nextKm" placeholder="Próximo aviso (km, opcional)" />
           <input type="number" step="0.01" name="cost" placeholder="Coste (€)" />
           <label class="muted">Foto o factura (opcional)</label>
           <input type="file" name="receipt" accept="image/*" capture="environment" />
         `, async (fd) => {
-          const vid = fd.get("vehicleId");
           const km = Number(fd.get("km")) || 0;
           const mntId = "mnt-" + Date.now();
           let receiptId = null;
@@ -558,7 +616,7 @@
 
           state.maintenances.unshift({
             id: mntId,
-            vehicleId: vid,
+            vehicleId: v.id,
             type: fd.get("type"),
             date: new Date().toISOString().slice(0, 10),
             odometerKm: km,
@@ -566,18 +624,16 @@
             costEur: Number(fd.get("cost")) || 0,
             receiptId
           });
-          const v = getVehicle(vid);
-          if (v && km > v.odometerKm) v.odometerKm = km;
+          if (km > v.odometerKm) v.odometerKm = km;
           render();
         });
       } else {
-        openModal("Nuevo pendiente", `
+        openModal(`Pendiente · ${v.name}`, `
           <input name="title" placeholder="Tarea (ej. Pedir cita taller)" required />
-          <select name="vehicleId"><option value="">General</option>${vehOptions}</select>
         `, (fd) => {
           state.tasks.unshift({
             id: "tsk-" + Date.now(),
-            vehicleId: fd.get("vehicleId"),
+            vehicleId: v.id,
             title: fd.get("title"),
             done: false
           });
@@ -585,10 +641,6 @@
         });
       }
     };
-
-    document.querySelectorAll("nav.tabbar button").forEach(btn => {
-      btn.onclick = () => { currentTab = btn.dataset.tab; render(); };
-    });
 
     document.getElementById("exportBtn").onclick = () => {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -611,6 +663,7 @@
           maintenances: parsed.maintenances || [],
           tasks: parsed.tasks || []
         };
+        selectedVehicleId = null;
         document.getElementById("importBox").classList.add("hidden");
         render();
       } catch {
