@@ -124,18 +124,20 @@
     }
     .segmented {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, 1fr);
       background: color-mix(in srgb, var(--text) 8%, transparent);
       padding: 3px;
       border-radius: 12px;
       margin-bottom: 12px;
+      gap: 2px;
     }
     .segmented button {
       border: none;
       background: transparent;
       color: var(--muted);
       font-weight: 600;
-      padding: 8px 10px;
+      font-size: 0.86rem;
+      padding: 8px 6px;
       border-radius: 9px;
       cursor: pointer;
     }
@@ -144,6 +146,31 @@
       color: var(--text);
       box-shadow: 0 1px 3px rgba(0,0,0,0.12);
     }
+    .table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    table.components-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    table.components-table th,
+    table.components-table td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    table.components-table th {
+      color: var(--muted);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    table.components-table tr:last-child td { border-bottom: none; }
+    .num-col { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .action-col { width: 38px; text-align: right; }
     .hidden { display: none; }
     textarea {
       width: 100%;
@@ -175,9 +202,11 @@
       <div class="segmented" role="tablist">
         <button id="segMaintenance" class="active" type="button">Mantenimientos</button>
         <button id="segTasks" type="button">Pendientes</button>
+        <button id="segComponents" type="button">Componentes</button>
       </div>
       <div id="vehicleMaintenanceList"></div>
       <div id="vehicleTasksList" class="hidden"></div>
+      <div id="vehicleComponentsList" class="hidden"></div>
     </section>
 
     <section class="card" id="backupCard">
@@ -221,7 +250,7 @@
     const DB_STORE = "receipts";
 
     let selectedVehicleId = null;
-    let vehicleTab = "maintenance"; // "maintenance" | "tasks"
+    let vehicleTab = "maintenance"; // "maintenance" | "tasks" | "components"
     let receiptMap = new Map();
 
     const defaultData = () => ({
@@ -235,10 +264,22 @@
       tasks: [
         { id: "tsk-1", vehicleId: "veh-1", title: "Revisar presión de neumáticos", done: false },
         { id: "tsk-2", vehicleId: "veh-2", title: "Pedir cita ITV moto", done: false }
+      ],
+      components: [
+        { id: "cmp-1", vehicleId: "veh-1", description: "Filtro de aceite", reference: "HU 7008 z", quantity: 1 }
       ]
     });
 
-    let state = loadState();
+    let state = normalizeState(loadState());
+
+    function normalizeState(raw) {
+      return {
+        vehicles: Array.isArray(raw?.vehicles) ? raw.vehicles : [],
+        maintenances: Array.isArray(raw?.maintenances) ? raw.maintenances : [],
+        tasks: Array.isArray(raw?.tasks) ? raw.tasks : [],
+        components: Array.isArray(raw?.components) ? raw.components : []
+      };
+    }
 
     function openMediaDb() {
       return new Promise((resolve, reject) => {
@@ -361,7 +402,9 @@
       const primaryBtn = document.getElementById("primaryAction");
       if (inVehicle) {
         document.getElementById("viewTitle").textContent = vehicle.name;
-        primaryBtn.textContent = vehicleTab === "maintenance" ? "+ Mantenimiento" : "+ Pendiente";
+        if (vehicleTab === "maintenance") primaryBtn.textContent = "+ Mantenimiento";
+        else if (vehicleTab === "tasks") primaryBtn.textContent = "+ Pendiente";
+        else primaryBtn.textContent = "+ Componente";
         renderVehicleDetail(vehicle);
       } else {
         document.getElementById("viewTitle").textContent = "Garaje";
@@ -381,13 +424,14 @@
         const st = getStatus(v);
         const mCount = state.maintenances.filter(m => m.vehicleId === v.id).length;
         const tCount = state.tasks.filter(t => t.vehicleId === v.id && !t.done).length;
+        const cCount = state.components.filter(c => c.vehicleId === v.id).length;
         return `
           <div class="card">
             <div class="row">
               <div>
                 <strong>${escapeHtml(v.name)}</strong>
                 <div class="muted">${escapeHtml(v.plate)} · ${Number(v.odometerKm).toLocaleString("es-ES")} km · ITV ${v.itvDueDate}</div>
-                <div class="muted">${mCount} mantenimiento(s) · ${tCount} pendiente(s)</div>
+                <div class="muted">${mCount} mantenimiento(s) · ${tCount} pendiente(s) · ${cCount} componente(s)</div>
               </div>
               <span class="badge ${st.cls}">${st.label}</span>
             </div>
@@ -418,13 +462,17 @@
 
       const segM = document.getElementById("segMaintenance");
       const segT = document.getElementById("segTasks");
+      const segC = document.getElementById("segComponents");
       const listM = document.getElementById("vehicleMaintenanceList");
       const listT = document.getElementById("vehicleTasksList");
+      const listC = document.getElementById("vehicleComponentsList");
 
       segM.classList.toggle("active", vehicleTab === "maintenance");
       segT.classList.toggle("active", vehicleTab === "tasks");
+      segC.classList.toggle("active", vehicleTab === "components");
       listM.classList.toggle("hidden", vehicleTab !== "maintenance");
       listT.classList.toggle("hidden", vehicleTab !== "tasks");
+      listC.classList.toggle("hidden", vehicleTab !== "components");
 
       const records = state.maintenances.filter(m => m.vehicleId === v.id);
       listM.innerHTML = records.length ? records.map(m => {
@@ -455,6 +503,34 @@
           <button class="ghost" onclick="deleteTask('${t.id}')">✕</button>
         </div>
       `).join("") : `<div class="card muted">No hay pendientes para este vehículo.</div>`;
+
+      const components = state.components.filter(c => c.vehicleId === v.id);
+      listC.innerHTML = components.length ? `
+        <div class="card table-wrap">
+          <table class="components-table">
+            <thead>
+              <tr>
+                <th>Descripción</th>
+                <th>Referencia</th>
+                <th class="num-col">Cantidad</th>
+                <th class="action-col"></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${components.map(c => `
+                <tr>
+                  <td>${escapeHtml(c.description)}</td>
+                  <td class="muted">${escapeHtml(c.reference || "—")}</td>
+                  <td class="num-col">${Number(c.quantity || 0)}</td>
+                  <td class="action-col">
+                    <button class="ghost" onclick="deleteComponent('${c.id}')" aria-label="Borrar componente">✕</button>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      ` : `<div class="card muted">No hay componentes registrados para este vehículo.</div>`;
     }
 
     function escapeHtml(str) {
@@ -472,15 +548,9 @@
       render();
     };
 
-    document.getElementById("segMaintenance").onclick = () => {
-      vehicleTab = "maintenance";
-      render();
-    };
-
-    document.getElementById("segTasks").onclick = () => {
-      vehicleTab = "tasks";
-      render();
-    };
+    document.getElementById("segMaintenance").onclick = () => { vehicleTab = "maintenance"; render(); };
+    document.getElementById("segTasks").onclick = () => { vehicleTab = "tasks"; render(); };
+    document.getElementById("segComponents").onclick = () => { vehicleTab = "components"; render(); };
 
     window.deleteMaintenance = async (maintenanceId) => {
       const m = state.maintenances.find(x => x.id === maintenanceId);
@@ -497,16 +567,26 @@
       render();
     };
 
+    window.deleteComponent = (componentId) => {
+      const c = state.components.find(x => x.id === componentId);
+      if (!c) return;
+      if (!confirm(`¿Eliminar el componente "${c.description}"?`)) return;
+      state.components = state.components.filter(x => x.id !== componentId);
+      render();
+    };
+
     window.deleteVehicle = async (vehicleId) => {
       const vehicle = getVehicle(vehicleId);
       if (!vehicle) return;
 
       const relatedMaintenances = state.maintenances.filter(m => m.vehicleId === vehicleId);
       const relatedTasks = state.tasks.filter(t => t.vehicleId === vehicleId);
+      const relatedComponents = state.components.filter(c => c.vehicleId === vehicleId);
 
       const ok = confirm(
         `¿Eliminar "${vehicle.name}" (${vehicle.plate})?\n` +
-        `Se borrarán también ${relatedMaintenances.length} mantenimiento(s) y ${relatedTasks.length} pendiente(s) asociados.`
+        `Se borrarán también ${relatedMaintenances.length} mantenimiento(s), ` +
+        `${relatedTasks.length} pendiente(s) y ${relatedComponents.length} componente(s) asociados.`
       );
       if (!ok) return;
 
@@ -522,6 +602,7 @@
       state.vehicles = state.vehicles.filter(v => v.id !== vehicleId);
       state.maintenances = state.maintenances.filter(m => m.vehicleId !== vehicleId);
       state.tasks = state.tasks.filter(t => t.vehicleId !== vehicleId);
+      state.components = state.components.filter(c => c.vehicleId !== vehicleId);
 
       if (selectedVehicleId === vehicleId) selectedVehicleId = null;
       render();
@@ -627,7 +708,7 @@
           if (km > v.odometerKm) v.odometerKm = km;
           render();
         });
-      } else {
+      } else if (vehicleTab === "tasks") {
         openModal(`Pendiente · ${v.name}`, `
           <input name="title" placeholder="Tarea (ej. Pedir cita taller)" required />
         `, (fd) => {
@@ -636,6 +717,21 @@
             vehicleId: v.id,
             title: fd.get("title"),
             done: false
+          });
+          render();
+        });
+      } else {
+        openModal(`Componente · ${v.name}`, `
+          <input name="description" placeholder="Descripción (ej. Filtro de aire)" required />
+          <input name="reference" placeholder="Referencia (ej. C 27 009)" />
+          <input type="number" name="quantity" value="1" min="1" step="1" placeholder="Cantidad" required />
+        `, (fd) => {
+          state.components.unshift({
+            id: "cmp-" + Date.now(),
+            vehicleId: v.id,
+            description: String(fd.get("description") || "").trim(),
+            reference: String(fd.get("reference") || "").trim(),
+            quantity: Math.max(1, Number(fd.get("quantity")) || 1)
           });
           render();
         });
@@ -658,11 +754,7 @@
       try {
         const parsed = JSON.parse(document.getElementById("jsonArea").value);
         if (!Array.isArray(parsed.vehicles)) throw new Error("Formato inválido");
-        state = {
-          vehicles: parsed.vehicles,
-          maintenances: parsed.maintenances || [],
-          tasks: parsed.tasks || []
-        };
+        state = normalizeState(parsed);
         selectedVehicleId = null;
         document.getElementById("importBox").classList.add("hidden");
         render();
@@ -683,4 +775,4 @@
       .finally(() => render());
   </script>
 </body>
-</html> 
+</html>
