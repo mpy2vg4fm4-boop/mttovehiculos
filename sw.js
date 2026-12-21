@@ -1,4 +1,4 @@
-const CACHE_NAME = "garage-pwa-v4";
+const CACHE_NAME = "garage-pwa-v5";
 const ASSETS = [
   "./",
   "./index.html",
